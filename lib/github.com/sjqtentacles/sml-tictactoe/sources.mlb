@@ -1,0 +1,9 @@
+(* Source files for the sml-tictactoe library, in dependency order. *)
+
+$(SML_LIB)/basis/basis.mlb
+
+../sml-gametree/gametree.sig
+../sml-gametree/gametree.sml
+
+tictactoe.sig
+tictactoe.sml
