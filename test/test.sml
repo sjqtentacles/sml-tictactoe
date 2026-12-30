@@ -153,6 +153,62 @@ struct
       val s44 = Tictactoe.empty cfg44
       val () = check "16 legal moves on 4x4" (List.length (Tictactoe.legalMoves s44) = 16)
       val () = check "4x4 not terminal" (not (Tictactoe.terminal s44))
+
+      (* ---- illegal moves ---- *)
+      val () = section "illegal moves"
+      fun isIllegal sq f = (ignore (f ()); false)
+                           handle Tictactoe.Illegal i => i = sq | _ => false
+      fun isSubscript f = (ignore (f ()); false) handle Subscript => true | _ => false
+      val () = check "occupied square raises Illegal"
+                 (isIllegal 4 (fn () => Tictactoe.move s1 4))
+      val () = check "move after a win raises Illegal"
+                 (isIllegal 5 (fn () => Tictactoe.move h4 5))
+      val () = check "move off the board raises Subscript"
+                 (List.all (fn i => isSubscript (fn () => Tictactoe.move s0 i)) [~1, 9])
+
+      (* ---- config checks ---- *)
+      val () = section "config checks"
+      fun badConfig c = (ignore (Tictactoe.empty c); false)
+                        handle Tictactoe.Config _ => true | _ => false
+      val () = check "k = 0 rejected" (badConfig { m = 3, n = 3, k = 0 })
+      val () = check "k < 0 rejected" (badConfig { m = 3, n = 3, k = ~1 })
+      val () = check "m = 0 rejected" (badConfig { m = 0, n = 3, k = 3 })
+      val () = check "n < 0 rejected" (badConfig { m = 3, n = ~1, k = 3 })
+      val () = check "1x1 k=1 accepted: X wins at once"
+                 (Tictactoe.winner (Tictactoe.move (Tictactoe.empty { m = 1, n = 1, k = 1 }) 0)
+                  = SOME Tictactoe.X)
+
+      (* ---- getRC range ---- *)
+      val () = section "getRC range"
+      val () = check "row or column off the board raises Subscript"
+                 (List.all (fn (r, c) => isSubscript (fn () => Tictactoe.getRC s1 r c))
+                           [(0, 4), (1, ~1), (0, 3), (3, 0), (~1, 3)])
+      val () = checkInt "last square readable" (0, Tictactoe.getRC s1 2 2)
+
+      (* ---- limited search ---- *)
+      val () = section "bestMoveWith"
+      fun play c = List.foldl (fn (sq, s) => Tictactoe.move s sq) (Tictactoe.empty c)
+      fun limited (d, n) s = Tictactoe.bestMoveWith { maxDepth = d, maxNodes = n } s
+      val r33 = limited (9, 1000000) s0
+      val () = check "3x3 to the end: proven draw, same move as bestMove"
+                 (#exact r33 andalso #score r33 = 0 andalso #move r33 = Tictactoe.bestMove s0)
+      val gomoku = { m = 15, n = 15, k = 5 }
+      val r15 = limited (4, 2000) (Tictactoe.empty gomoku)
+      val () = check "15x15 empty: stops at the node limit with a legal move"
+                 (#nodes r15 = 2000 andalso #depth r15 < 4 andalso isSome (#move r15)
+                  andalso not (#exact r15))
+      val four = limited (3, 5000) (play gomoku [112, 0, 113, 1, 114, 2, 115, 30])
+      val () = check "15x15: completes five in a row"
+                 (#move four = SOME 111 andalso #score four = 1000000 andalso #exact four)
+      val open3 = limited (3, 100000) (play { m = 7, n = 7, k = 4 } [24, 0, 25, 6])
+      val () = check "7x7 k=4: finds a forced win three plies deep"
+                 (#score open3 = 1000000 andalso #depth open3 = 3 andalso #exact open3)
+      val lim0 = limited (0, 100) s0
+      val () = check "maxDepth 0: first legal move, nothing searched"
+                 (#move lim0 = SOME 0 andalso #depth lim0 = 0 andalso #nodes lim0 = 0)
+      val done = limited (5, 100) h4
+      val () = check "finished game: no move, exact"
+                 (#move done = NONE andalso #exact done andalso #score done = ~1000000)
     in
       Harness.run ()
     end
